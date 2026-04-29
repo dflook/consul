@@ -481,12 +481,22 @@ func (s *ResourceGenerator) routesForAPIGateway(cfgSnap *proxycfg.ConfigSnapshot
 
 		// Consolidate all routes for this listener into the minimum possible set based on hostname matching.
 		allRoutesForListener := []*structs.HTTPRouteConfigEntry{}
+		skipListener := false
 		for _, routeRef := range maps.Keys(readyListener.routeReferences) {
 			route, ok := cfgSnap.APIGateway.HTTPRoutes.Get(routeRef)
 			if !ok {
-				return nil, fmt.Errorf("missing route for route routeRef %s:%s", routeRef.Name, routeRef.Kind)
+				s.Logger.Debug("skipping api-gateway route config: referenced http-route not yet in snapshot",
+					"listener_name", readyListener.listenerKey.RouteName(),
+					"route_kind", routeRef.Kind,
+					"route_name", routeRef.Name,
+				)
+				skipListener = true
+				break
 			}
 			allRoutesForListener = append(allRoutesForListener, route)
+		}
+		if skipListener {
+			continue
 		}
 		consolidatedRoutes := discoverychain.ConsolidateHTTPRoutes(cfgSnap.APIGateway.GatewayConfig, &readyListener.listenerCfg, allRoutesForListener...)
 

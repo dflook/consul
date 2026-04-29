@@ -51,6 +51,16 @@ func (s *ResourceGenerator) makeAPIGatewayListeners(address string, cfgSnap *pro
 
 		isAPIGatewayWithTLS := len(boundListener.Certificates) > 0
 
+		if len(certs) < len(boundListener.Certificates) {
+			s.Logger.Debug("skipping api-gateway listener: referenced certificates not yet in snapshot",
+				"listener_protocol", listenerKey.Protocol,
+				"listener_port", listenerKey.Port,
+				"have_certs", len(certs),
+				"want_certs", len(boundListener.Certificates),
+			)
+			continue
+		}
+
 		tlsContext, err := makeDownstreamTLSContextFromSnapshotAPIListenerConfig(cfgSnap, listenerCfg)
 		if err != nil {
 			return nil, err
@@ -165,13 +175,24 @@ func (s *ResourceGenerator) makeAPIGatewayListeners(address string, cfgSnap *pro
 			listener := makeListener(listenerOpts)
 
 			routes := make([]*structs.HTTPRouteConfigEntry, 0, len(readyListener.routeReferences))
+			skipListener := false
 			for _, routeRef := range maps.Keys(readyListener.routeReferences) {
 				route, ok := cfgSnap.APIGateway.HTTPRoutes.Get(routeRef)
 				if !ok {
-					return nil, fmt.Errorf("missing route for routeRef %s:%s", routeRef.Kind, routeRef.Name)
+					s.Logger.Debug("skipping api-gateway listener: referenced http-route not yet in snapshot",
+						"listener_protocol", listenerKey.Protocol,
+						"listener_port", listenerKey.Port,
+						"route_kind", routeRef.Kind,
+						"route_name", routeRef.Name,
+					)
+					skipListener = true
+					break
 				}
 
 				routes = append(routes, route)
+			}
+			if skipListener {
+				continue
 			}
 			consolidatedRoutes := discoverychain.ConsolidateHTTPRoutes(cfgSnap.APIGateway.GatewayConfig, &readyListener.listenerCfg, routes...)
 			routesWithJWT := []*structs.HTTPRouteConfigEntry{}

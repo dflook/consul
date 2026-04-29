@@ -356,7 +356,9 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 
 	switch route := resp.Entry.(type) {
 	case *structs.HTTPRouteConfigEntry:
-		snap.APIGateway.HTTPRoutes.Set(ref, route)
+		if !snap.APIGateway.HTTPRoutes.Set(ref, route) {
+			return nil
+		}
 
 		for _, rule := range route.Rules {
 			for _, service := range rule.Services {
@@ -407,7 +409,9 @@ func (h *handlerAPIGateway) handleRouteConfigUpdate(ctx context.Context, u Updat
 		}
 
 	case *structs.TCPRouteConfigEntry:
-		snap.APIGateway.TCPRoutes.Set(ref, route)
+		if !snap.APIGateway.TCPRoutes.Set(ref, route) {
+			return nil
+		}
 
 		for _, service := range route.Services {
 			upstreamID := NewUpstreamIDFromServiceName(service.ServiceName())
